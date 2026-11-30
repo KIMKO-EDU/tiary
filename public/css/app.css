@@ -154,3 +154,51 @@ main{max-width:1400px;margin:0 auto;padding:18px 20px 48px}
   .quick .seg button{padding:0 9px}
 }
 @media print{.top,.quick{display:none}}
+
+/* 2단계: 학년 방 · 시간표 변경 · 학급일지 · 메신저 정리 */
+:root{--chg-bg:#ffedd5;--chg-fg:#9a3412;--room-bg:#e0e7ff;--room-fg:#3730a3}
+.t-change{background:var(--chg-bg);color:var(--chg-fg)}
+.t-room{background:var(--room-bg);color:var(--room-fg)}
+.chip.room{box-shadow:inset 3px 0 0 var(--room-fg)}
+.tt-row.chg{background:var(--chg-bg)}
+.week td.chg{background:var(--chg-bg);color:var(--chg-fg);box-shadow:inset 0 0 0 2px #fb923c}
+.chgline{display:flex;gap:6px;align-items:center;font-size:13px;text-decoration:none}
+.badge{display:inline-flex;align-items:center;justify-content:center;min-width:20px;height:20px;padding:0 6px;border-radius:999px;background:#dc2626;color:#fff;font-size:12px;font-weight:700;margin-left:5px}
+.nav a[aria-current="page"] .badge{background:#b91c1c}
+.tabs{flex-wrap:wrap}
+.chg-list{display:flex;flex-direction:column;gap:10px}
+.chg.todo{border-color:#ea580c;box-shadow:4px 4px 0 #ea580c}
+.chg.cancelled{opacity:.65}
+.chg.cancelled>.note:first-of-type{text-decoration:line-through}
+.chg .mine{background:var(--sun-soft);border-radius:10px;padding:8px 10px;font-size:14px}
+.chg .neis{min-height:40px;font-weight:700}
+.chg .neis input,.att input[type=checkbox]{width:22px;height:22px;accent-color:var(--c)}
+.ck{display:inline-flex;align-items:center;border:2px solid var(--line);border-radius:8px;padding:2px 8px;font-size:13px;font-weight:700;color:var(--muted)}
+.ck.ok{border-color:var(--green);background:#dcfce7;color:var(--green)}
+.ck.na{border-style:dashed}
+.code{font-family:ui-monospace,Consolas,monospace;font-size:22px;font-weight:700;letter-spacing:3px;background:var(--sun);border:3px solid var(--ink);border-radius:10px;padding:2px 12px}
+.req.done,.req.declined{opacity:.75}
+/* 학급일지 */
+.nos{display:grid;grid-template-columns:repeat(auto-fill,minmax(40px,1fr));gap:4px}
+.nos button{min-height:40px;border:2px solid var(--line);border-radius:8px;background:#fff;cursor:pointer;font-weight:700}
+.nos button[aria-pressed="true"]{background:var(--ink);border-color:var(--ink);color:#fff}
+.seg button[aria-pressed="true"] .badge{background:var(--sun);color:var(--ink)}
+.a-질병{background:#fee2e2;color:#991b1b}.a-미인정{background:#e5e7eb;color:#1f2937}.a-기타{background:#dbeafe;color:#1e40af}.a-출석인정{background:#dcfce7;color:#166534}
+.att{border:2px solid var(--line);border-radius:12px;padding:8px 10px;display:flex;flex-direction:column;gap:6px}
+/* 메신저 정리 */
+.rv{display:flex;gap:16px;align-items:stretch;flex-wrap:wrap}
+.rv h3{margin:0 0 6px;font-size:15px}
+.rv-src{flex:1 1 340px;min-width:0;display:flex;flex-direction:column}
+.rv-src .src{white-space:pre-wrap;font-size:14px;line-height:1.7;border:2px solid var(--line);border-radius:12px;padding:10px;max-height:62vh;overflow:auto;background:#fffdf8}
+.src mark{background:#fef3c7;border-radius:4px;padding:1px 0;cursor:pointer;box-shadow:0 0 0 1px #f59e0b}
+.src mark.on{background:#fde68a}
+.src mark.cur{background:#c4b5fd;box-shadow:0 0 0 2px var(--c)}
+.rv-cards{flex:1.3 1 420px;min-width:0;display:flex;flex-direction:column;gap:8px}
+.rv-list{display:flex;flex-direction:column;gap:8px;max-height:62vh;overflow:auto;padding:2px}
+.rv-card{border:2px solid var(--line);border-radius:12px;padding:8px 10px;display:flex;flex-direction:column;gap:6px;background:#fff;opacity:.75}
+.rv-card.on{border-color:var(--ink);opacity:1;box-shadow:3px 3px 0 var(--ink)}
+.rv-card.hl{outline:3px solid var(--c)}
+.rv-card.notmine{background:#f9fafb}
+.rv-card input[type=date],.rv-card input[type=time]{min-height:36px;border:2px solid var(--line);border-radius:8px;padding:0 6px}
+.rv-title{flex:1;min-height:38px;border:2px solid var(--line);border-radius:8px;padding:0 8px;font-weight:700;font-size:15px}
+.seg.sm button{min-height:32px;padding:0 9px;font-size:13px}

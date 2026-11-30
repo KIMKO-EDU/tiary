@@ -37,12 +37,12 @@ export function render(root) {
         ${Array.from({ length: maxP }, (_, i) => `<tr><th>${i + 1}<span style="display:block;font-weight:400;font-size:11px">${esc(P[i]?.start || '')}</span></th>
           ${days.map((d, j) => {
             if (d?.holiday) return i === 0 ? `<td class="hol" rowspan="${maxP}">${esc(d.holiday)}</td>` : '';
-            const c = d?.periods?.[i];
-            return `<td class="${c && isJeondam(c) ? 'jd' : ''}">${c ? esc(subjectName(c)) : ''}</td>`;
+            const c = d?.periods?.[i], ch = d?.changed?.includes(i);
+            return `<td class="${c && isJeondam(c) ? 'jd' : ''} ${ch ? 'chg' : ''}" ${ch ? `title="원래 ${esc(subjectName(d.was[i]) || '없음')} → 학년 방 시간표 변경"` : ''}>${c ? esc(subjectName(c)) : ''}${ch ? `<span class="tm"><s>${esc(subjectName(d.was[i]) || '없음')}</s> 변경</span>` : ''}</td>`;
           }).join('')}</tr>`).join('')}
         </tbody></table></div>
       <p class="note">${imp.length ? `올린 시간표: ${imp.map(x => `${esc(x.school || '')} ${x.grade || ''}학년 ${x.classNo || ''}반 (${esc(x.from)} ~ ${esc(x.to)})`).join(', ')}` : ''}
-        보라색 칸은 전담 과목이에요. 시간표 변경(보결·전담 출장)은 2단계 "학년 방"에서 학년부장이 등록하게 돼요.</p>
+        보라색 칸은 전담 과목, 주황색 칸은 학년 방에서 학년부장이 올린 시간표 변경이에요. <a href="#room">학년 방</a>에서 NEIS 반영을 체크해 주세요.</p>
       <input type="file" id="ttFile" accept="application/pdf,.pdf" hidden>`;
     $('#wPrev').onclick = () => { week = addDays(week, -7); draw(); };
     $('#wNext').onclick = () => { week = addDays(week, 7); draw(); };

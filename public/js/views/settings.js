@@ -3,6 +3,7 @@ import { $, $$, esc, toast, download } from '../ui.js';
 import { state, subscribe, saveProfile, exportAll, importAll, signOutNow, DEFAULT_PERIODS } from '../store.js';
 import { DEFAULT_SUBJECTS } from '../ttparse.js';
 import { today } from '../dates.js';
+import { inRoom, updateMyMember } from '../room.js';
 
 export function render(root) {
   const draw = () => {
@@ -68,6 +69,7 @@ export function render(root) {
 
     $('#sSave').onclick = async () => {
       await saveProfile({ name: $('#sName').value.trim(), school: $('#sSchool').value.trim(), grade: +$('#sGrade').value || null, classNo: +$('#sClass').value || null });
+      if (inRoom()) { try { await updateMyMember({ classNo: +$('#sClass').value || null, name: $('#sName').value.trim() }); } catch (e) { console.error(e); } }
       toast('저장했어요');
     };
     const readP = () => $$('[data-ps]').map((el, i) => ({ start: el.value, end: $(`[data-pe="${i}"]`).value }));

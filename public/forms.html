@@ -265,7 +265,22 @@ async function load() {
   const q = new URLSearchParams(location.search).get('t');
   cur = (q && templates.some(t => t.id === q)) ? q : (lsGet('forms_last', null) || templates[0].id);
   if (!templates.some(t => t.id === cur)) cur = templates[0].id;
+  const pf = takePrefill();
   renderAll();
+  if (pf) toast(`다이어리에서 ${pf['번호'] ? pf['번호'] + '번 ' : ''}정보를 가져왔어요. 학생·보호자 이름만 적어 주세요.`);
+}
+// 다이어리 학급일지에서 넘어온 값 (주소의 # 뒤에만 담겨 서버로 가지 않아요. 이름은 들어 있지 않아요)
+function takePrefill() {
+  const m = location.hash.match(/pf=([A-Za-z0-9_-]+)/);
+  if (!m) return null;
+  history.replaceState(null, '', location.pathname + location.search);
+  try {
+    const b = atob(m[1].replace(/-/g, '+').replace(/_/g, '/'));
+    const data = JSON.parse(new TextDecoder().decode(Uint8Array.from(b, c => c.charCodeAt(0))));
+    const t = T(), ok = {};
+    Object.entries(data).forEach(([k, v]) => { const vv = varOf(t, k); if (vv && typeof v === 'string' && v && !/이름/.test(k)) { V[k] = v; ok[k] = v; } });
+    return ok;
+  } catch (e) { console.error(e); return null; }
 }
 function select(id) { cur = id; sel = null; lsSet('forms_last', id); renderAll(); }
 

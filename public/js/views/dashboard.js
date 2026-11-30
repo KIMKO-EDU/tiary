@@ -5,11 +5,15 @@ import { quickParse, describe, TYPE_LABEL } from '../quickparse.js';
 import { today, fmtKo, fmtMD, monthGrid, DOW, dow, parse as parseISO } from '../dates.js';
 import { nowStatus, dayTT, periods, subjectName, isJeondam, itemsOn, isDone, overdue, somedayItems, periodLabel } from '../school.js';
 import { openEditor } from '../editor.js';
+import { openRoomItem } from './roomitem.js';
+import { openMessenger } from './messenger.js';
+import { uncheckedMine, isOwner, inRoom, myChangesOn } from '../room.js';
+import { docsPending } from './journal.js';
 
 const ui = {
   sel: today(),
   ym: null,                                   // [year, month0]
-  types: { todo: true, schedule: true, event: true },
+  types: { todo: true, schedule: true, event: true, room: true },
   qType: null,                                // null = 자동
 };
 
@@ -26,6 +30,7 @@ export function render(root) {
         <input id="qIn" type="text" autocomplete="off" aria-label="한 줄로 적기"
           placeholder="예: 다음 주 수요일 3시 학년 협의회 !중요 · 12/4까지 평가 결과 제출 · 내일 2교시 응급처치">
         <button type="button" class="btn main" id="qGo">달력에 넣기</button>
+        <button type="button" class="btn sun" id="msgGo" title="메신저 글을 붙여 넣으면 할 일·일정을 골라 드려요">메신저 글 정리</button>
       </div>
       <div class="preview" id="qPrev" aria-live="polite"><span>날짜·시간·교시·#태그·!중요를 알아들어요. Enter로 저장해요.</span></div>
     </section>
@@ -44,6 +49,7 @@ export function render(root) {
   inp.oninput = preview;
   inp.onkeydown = e => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); submit(); } };
   $('#qGo', root).onclick = submit;
+  $('#msgGo', root).onclick = () => openMessenger();
 
   const draw = () => { drawLeft(); drawCal(); drawRight(); };
   draw();
@@ -103,8 +109,9 @@ function drawLeft() {
   if (d && d.periods.length) {
     const cur = s.kind === 'class' ? s.period : -1, done = s.kind === 'after' ? 99 : (s.period ?? -1);
     tt = d.periods.map((c, i) => `
-      <div class="tt-row ${i === cur ? 'cur' : ''} ${i < done && i !== cur ? 'done' : ''}">
-        <b>${i + 1}</b><span style="flex:1">${esc(subjectName(c))}</span>
+      <div class="tt-row ${i === cur ? 'cur' : ''} ${i < done && i !== cur ? 'done' : ''} ${d.changed?.includes(i) ? 'chg' : ''}">
+        <b>${i + 1}</b><span style="flex:1">${d.changed?.includes(i) ? `<s class="note">${esc(subjectName(d.was[i]) || '없음')}</s> → ` : ''}${esc(subjectName(c) || '(비움)')}</span>
+        ${d.changed?.includes(i) ? '<span class="pill t-change">변경</span>' : ''}
         ${isJeondam(c) ? '<span class="pill t-jeondam">전담</span>' : ''}
         <span style="font-size:12px">${esc(P[i]?.start || '')}</span>
       </div>`).join('');
@@ -128,6 +135,12 @@ function alerts(t) {
   const od = overdue(t);
   od.slice(0, 3).forEach(it => out.push({ color: '#b91c1c', text: `기한 지남 · ${fmtMD(it.endDate || it.date)} ${it.title}`, run: () => openEditor(it) }));
   if (od.length > 3) out.push({ color: '#b91c1c', text: `기한 지난 할 일 ${od.length - 3}건 더`, run: () => select(od[3].date) });
+  uncheckedMine(t).slice(0, 4).forEach(c => out.push({ color: '#c2410c', text: `시간표 변경 · ${fmtMD(c.date)} ${c.title || ''} — NEIS 반영 체크`, href: '#room' }));
+  if (isOwner()) {
+    const open = (state.room.requests || []).filter(r => r.status === 'open');
+    if (open.length) out.push({ color: '#c2410c', text: `학년 선생님 변경 요청 ${open.length}건`, href: '#room' });
+  }
+  docsPending().slice(0, 3).forEach(a => out.push({ color: '#0f766e', text: `서류 · ${fmtMD(a.date)} ${a.no}번 ${a.label} 서류 받기`, href: '#journal?d=' + a.date }));
   if (!state.timetable) out.push({ color: '#6d28d9', text: '연간시간표 PDF를 올려 주세요', href: '#timetable' });
   if (!state.profile?.grade) out.push({ color: '#d97706', text: '설정에서 학년·반을 적어 주세요', href: '#settings' });
   return out;
@@ -153,19 +166,22 @@ function drawCal() {
         <button type="button" class="btn sm" data-mv="0">오늘</button>
         <div class="legend" style="margin-left:auto">
           ${Object.entries(TYPE_LABEL).map(([k, l]) => `<button type="button" class="pill t-${k}" data-ft="${k}" aria-pressed="${ui.types[k]}">${l}</button>`).join('')}
+          ${inRoom() ? `<button type="button" class="pill t-room" data-ft="room" aria-pressed="${ui.types.room}">학년 방</button>` : ''}
         </div>
       </div>
       <div class="grid7">
         ${DOW.map((n, i) => `<div class="wd ${i === 0 ? 'sun' : i === 6 ? 'sat' : ''}">${n}</div>`).join('')}
         ${cells.map(c => {
-          const its = itemsOn(c.date).filter(it => ui.types[it.type]);
+          const its = itemsOn(c.date).filter(it => it.room ? ui.types.room && ui.types[it.type] : ui.types[it.type]);
+          const chg = myChangesOn(c.date).length;
           const tt = dayTT(c.date), w = dow(c.date);
           const cls = ['day', !c.inMonth && 'out', (w === 0 || w === 6) && c.inMonth && 'weekend', c.date === t && 'today', c.date === ui.sel && 'sel'].filter(Boolean).join(' ');
           const n = Number(c.date.slice(8));
           return `<button type="button" class="${cls}" data-date="${c.date}" aria-label="${esc(fmtKo(c.date))} ${its.length ? its.length + '건' : ''}">
             <span class="dn" style="${w === 0 ? 'color:#b91c1c' : w === 6 ? 'color:#1d4ed8' : ''}">${n === 1 || !c.inMonth && n === 1 ? (Number(c.date.slice(5, 7)) + '/') : ''}${n}</span>
             ${tt?.holiday ? `<span class="hol">${esc(tt.holiday)}</span>` : ''}
-            ${its.slice(0, MAX).map(it => `<span class="chip t-${it.type} ${isDone(it, c.date) ? 'done' : ''} ${it.important ? 'imp' : ''}">${it.type === 'todo' ? '□ ' : ''}${esc(it.title)}</span>`).join('')}
+            ${chg ? `<span class="chip t-change">시간표 변경${chg > 1 ? ' ' + chg : ''}</span>` : ''}
+            ${its.slice(0, MAX).map(it => `<span class="chip t-${it.type} ${it.room ? 'room' : ''} ${isDone(it, c.date) ? 'done' : ''} ${it.important ? 'imp' : ''}">${it.type === 'todo' && !it.room ? '□ ' : ''}${esc(it.title)}</span>`).join('')}
             ${its.length > MAX ? `<span class="more">+${its.length - MAX}건 더</span>` : ''}
           </button>`;
         }).join('')}
@@ -187,6 +203,12 @@ function drawCal() {
 function itemRow(it, date) {
   const done = isDone(it, date);
   const tm = periodLabel(it) || (it.type === 'todo' && it.deadline ? '마감' : '');
+  if (it.room) return `<div class="it room">
+    <span class="pill t-room">학년</span>
+    ${tm ? `<span class="tm">${esc(tm)}</span>` : ''}
+    <span class="ti">${it.important ? '★ ' : ''}${esc(it.title)}${it.endDate ? ` <span class="note">(~${esc(fmtMD(it.endDate))})</span>` : ''}</span>
+    <button type="button" class="edit" data-room="${esc(it.roomId)}" aria-label="${esc(it.title)} 자세히">›</button>
+  </div>`;
   return `<div class="it ${done ? 'done' : ''}">
     ${it.type === 'todo' ? `<input type="checkbox" data-done="${esc(it.id)}" ${done ? 'checked' : ''} aria-label="${esc(it.title)} 완료">` : `<span class="pill t-${it.type}">${TYPE_LABEL[it.type]}</span>`}
     ${tm ? `<span class="tm">${esc(tm)}</span>` : ''}
@@ -200,8 +222,9 @@ function drawRight() {
   const its = itemsOn(date);
   const todos = its.filter(i => i.type === 'todo'), evs = its.filter(i => i.type !== 'todo');
   const tt = dayTT(date);
-  const ttLine = tt?.holiday ? `<span class="pill t-holiday">${esc(tt.holiday)}</span>`
-    : tt?.periods?.length ? `<div class="note">시간표: ${tt.periods.map((c, i) => `${i + 1}.${esc(subjectName(c))}`).join(' ')}</div>` : '';
+  const ttLine = (tt?.holiday ? `<span class="pill t-holiday">${esc(tt.holiday)}</span>`
+    : tt?.periods?.length ? `<div class="note">시간표: ${tt.periods.map((c, i) => `${i + 1}.${tt.changed?.includes(i) ? `<b style="color:#c2410c">${esc(subjectName(c) || '비움')}</b>` : esc(subjectName(c))}`).join(' ')}</div>` : '')
+    + (tt?.changes || []).map(c => `<a class="chgline" href="#room"><span class="pill t-change">시간표 변경</span> ${esc(c.title || '')}</a>`).join('');
   const some = somedayItems();
   el.innerHTML = `
     <div class="card pop">
@@ -221,6 +244,7 @@ function drawRight() {
   if ($('#toToday', el)) $('#toToday', el).onclick = () => select(t);
   $('#addHere', el).onclick = () => openEditor({ type: 'todo', date });
   $$('[data-edit]', el).forEach(b => b.onclick = () => openEditor(state.items.find(x => x.id === b.dataset.edit)));
+  $$('[data-room]', el).forEach(b => b.onclick = () => openRoomItem(state.room.events.find(x => x.id === b.dataset.room)));
   $$('[data-done]', el).forEach(c => c.onchange = () => {
     const it = state.items.find(x => x.id === c.dataset.done); if (!it) return;
     if (it.repeat) saveItem({ ...it, doneDates: { ...(it.doneDates || {}), [date]: c.checked } });

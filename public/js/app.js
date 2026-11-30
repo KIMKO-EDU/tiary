@@ -4,11 +4,16 @@ import { state, watchAuth, signIn } from './store.js';
 import * as dashboard from './views/dashboard.js';
 import * as timetable from './views/timetable.js';
 import * as settings from './views/settings.js';
+import * as journal from './views/journal.js';
+import * as roomView from './views/room.js';
+import { startRoom, uncheckedMine, isOwner } from './room.js';
+import { subscribe } from './store.js';
+import { today } from './dates.js';
 
-const ROUTES = { today: dashboard, timetable, settings };
+const ROUTES = { today: dashboard, timetable, settings, journal, room: roomView };
 const NAV = [
   ['today', '오늘'], ['timetable', '시간표'], ['forms', '서류출력실'],
-  ['soon', '학급일지', '2단계'], ['soon', '학년 방', '2단계'], ['soon', '예산', '3단계'], ['settings', '설정'],
+  ['journal', '학급일지'], ['room', '학년 방'], ['soon', '예산', '3단계'], ['settings', '설정'],
 ];
 let cleanup = null;
 
@@ -18,7 +23,7 @@ function shell() {
       <a class="logo" href="#today">우리반 다이어리</a>
       <nav class="nav" aria-label="주 메뉴">
         ${NAV.map(([k, l, s]) => k === 'soon' ? `<span class="soon" title="${s}에서 만들어요">${l}<small>${s}</small></span>`
-          : k === 'forms' ? `<a href="forms.html">${l}</a>` : `<a href="#${k}" data-nav="${k}">${l}</a>`).join('')}
+          : k === 'forms' ? `<a href="forms.html">${l}</a>` : `<a href="#${k}" data-nav="${k}">${l}${k === 'room' ? '<span class="badge" id="roomBadge" hidden></span>' : ''}</a>`).join('')}
       </nav>
       <div class="me">
         ${state.mode === 'local' ? '<span class="mode-badge" title="이 브라우저에만 저장돼요">체험 모드</span>' : ''}
@@ -34,7 +39,15 @@ function shell() {
   };
 }
 
+function badge() {
+  const b = document.getElementById('roomBadge'); if (!b) return;
+  const n = uncheckedMine(today()).length + (isOwner() ? (state.room?.requests || []).filter(r => r.status === 'open').length : 0);
+  b.hidden = !n; b.textContent = n;
+}
+
 function route() {
+  const jm = location.hash.match(/^#join=([A-Za-z0-9]+)/);
+  if (jm) { history.replaceState(null, '', location.pathname + '#room'); roomReady.then(() => roomView.openJoin(jm[1])); }
   const key = (location.hash.slice(1) || 'today').split('?')[0];
   const R = ROUTES[key] || dashboard;
   document.querySelectorAll('[data-nav]').forEach(a => {
@@ -62,11 +75,15 @@ function loginScreen(err) {
 }
 
 let started = false;
+let roomReady = Promise.resolve();
 watchAuth(user => {
   if (!user) { started = false; loginScreen(); return; }
   if (started) return;
   started = true;
+  roomReady = startRoom().catch(e => console.error(e));
   shell(); route();
+  subscribe(badge);
+  roomReady.then(badge);
 }).catch(e => { console.error(e); document.body.innerHTML = '<p style="padding:20px">앱을 시작하지 못했어요. 새로고침해 주세요.</p>'; });
 
 window.addEventListener('hashchange', () => { if (started) route(); });

@@ -2,7 +2,7 @@
 // - Firebase 설정이 있으면: 구글 로그인 + Firestore(users/{uid}/...)에 저장
 // - 없으면: 체험 모드(이 브라우저 localStorage에 저장)
 // 화면 코드는 이 파일의 함수만 쓰고, 어디에 저장되는지는 몰라도 돼요.
-import { firebaseConfig, FIREBASE_READY } from './config.js';
+import { firebaseConfig, FIREBASE_READY, AI_ENABLED, FUNCTIONS_REGION } from './config.js';
 
 export const DEFAULT_PERIODS = [
   { start: '09:00', end: '09:40' }, { start: '09:50', end: '10:30' }, { start: '10:40', end: '11:20' },
@@ -15,6 +15,9 @@ export const state = {
   profile: null,          // { name, school, grade, classNo, periods, subjects, jeondam }
   items: [],              // 할 일·일정·행사
   timetable: null,        // { days, events, plan, imports }
+  attendance: [],         // 출결: { date, endDate, no(번호), kind, reason, reasonText, docs } — 학생 이름은 저장하지 않아요
+  journal: [],            // 학급일지 메모: { id:'n'+날짜, date, note }
+  room: null,             // 학년 방 (room.js가 채워요)
 };
 
 const listeners = new Set();
@@ -29,17 +32,20 @@ function defaultProfile(user) {
 
 /* ---------------- 체험 모드(localStorage) ---------------- */
 const LS = 'diary_local_v1';
-const local = {
+export const local = {
+  room: null,            // 체험 모드의 학년 방
   load() { try { return JSON.parse(localStorage.getItem(LS)) || {}; } catch (e) { return {}; } },
   save() {
-    try { localStorage.setItem(LS, JSON.stringify({ profile: state.profile, items: state.items, timetable: state.timetable })); }
+    try { localStorage.setItem(LS, JSON.stringify({ profile: state.profile, items: state.items, timetable: state.timetable, attendance: state.attendance, journal: state.journal, localRoom: local.room })); }
     catch (e) { console.error(e); }
   },
 };
 
 /* ---------------- Firebase ---------------- */
 let fb = null;   // { auth, db, api }
-async function fbInit() {
+export function getFb() { return fb; }
+export function emitChange() { emit(); }
+export async function fbInit() {
   if (fb) return fb;
   const api = await import('../vendor/firebase.js');
   const app = api.initializeApp(firebaseConfig);
@@ -60,6 +66,9 @@ export async function watchAuth(cb) {
     state.profile = { ...defaultProfile(state.user), ...(d.profile || {}) };
     state.items = d.items || [];
     state.timetable = d.timetable || null;
+    state.attendance = d.attendance || [];
+    state.journal = d.journal || [];
+    local.room = d.localRoom || null;
     cb(state.user); emit();
     return;
   }
@@ -89,9 +98,12 @@ export async function signOutNow() {
 
 async function loadAll() {
   const { api } = fb;
-  const [p, t, its] = await Promise.all([
-    api.getDoc(userDoc()), api.getDoc(userDoc('meta', 'timetable')), api.getDocs(api.collection(fb.db, 'users', state.user.uid, 'items')),
+  const col = n => api.getDocs(api.collection(fb.db, 'users', state.user.uid, n));
+  const [p, t, its, att, jr] = await Promise.all([
+    api.getDoc(userDoc()), api.getDoc(userDoc('meta', 'timetable')), col('items'), col('attendance'), col('journal'),
   ]);
+  state.attendance = att.docs.map(d => ({ id: d.id, ...d.data() }));
+  state.journal = jr.docs.map(d => ({ id: d.id, ...d.data() }));
   state.profile = { ...defaultProfile(state.user), ...(p.exists() ? p.data().profile : {}) };
   state.timetable = t.exists() ? t.data() : null;
   state.items = its.docs.map(d => ({ id: d.id, ...d.data() }));
@@ -147,13 +159,57 @@ export async function saveTimetable(tt) {
   await fb.api.setDoc(userDoc('meta', 'timetable'), state.timetable);
 }
 
+/* ---------------- 출결·학급일지 (컬렉션 공통) ---------------- */
+const COLS = { attendance: 'attendance', journal: 'journal' };
+export async function saveRecord(coll, rec) {
+  if (!COLS[coll]) throw new Error('coll');
+  const now = Date.now();
+  const r = clean({ ...rec, id: rec.id || uid(coll[0]), updatedAt: now, createdAt: rec.createdAt || now });
+  const arr = state[coll], i = arr.findIndex(x => x.id === r.id);
+  if (i >= 0) arr[i] = r; else arr.push(r);
+  emit();
+  if (state.mode === 'local') { local.save(); return r; }
+  const { id, ...data } = r;
+  await fb.api.setDoc(userDoc(coll, id), data);
+  return r;
+}
+export async function deleteRecord(coll, id) {
+  if (!COLS[coll]) throw new Error('coll');
+  state[coll] = state[coll].filter(x => x.id !== id);
+  emit();
+  if (state.mode === 'local') return local.save();
+  await fb.api.deleteDoc(userDoc(coll, id));
+}
+export async function deleteItems(ids) {
+  const set = new Set(ids);
+  state.items = state.items.filter(x => !set.has(x.id));
+  emit();
+  if (state.mode === 'local') return local.save();
+  for (let k = 0; k < ids.length; k += 400) {
+    const b = fb.api.writeBatch(fb.db);
+    ids.slice(k, k + 400).forEach(id => b.delete(userDoc('items', id)));
+    await b.commit();
+  }
+}
+
+/* ---------------- 메신저 글 AI 정리 (Firebase Functions) ---------------- */
+export const aiAvailable = () => state.mode === 'firebase' && AI_ENABLED;
+export async function callOrganize(payload) {
+  const { api } = await fbInit();
+  const fn = api.httpsCallable(api.getFunctions(undefined, FUNCTIONS_REGION), 'organizeMessage', { timeout: 60000 });
+  const r = await fn(payload);
+  return r.data;
+}
+
 /* ---------------- 백업 ---------------- */
 export function exportAll() {
-  return { kind: 'teacher-diary-backup', version: 1, exportedAt: new Date().toISOString(), profile: state.profile, items: state.items, timetable: state.timetable };
+  return { kind: 'teacher-diary-backup', version: 1, exportedAt: new Date().toISOString(), profile: state.profile, items: state.items, timetable: state.timetable, attendance: state.attendance, journal: state.journal };
 }
 export async function importAll(data) {
   if (!data || data.kind !== 'teacher-diary-backup') throw new Error('backup');
   if (data.profile) await saveProfile(data.profile);
   if (Array.isArray(data.items)) await saveItems(data.items.filter(x => x && x.title));
   if (data.timetable) await saveTimetable(data.timetable);
+  for (const r of (Array.isArray(data.attendance) ? data.attendance : [])) if (r && r.date && r.no) await saveRecord('attendance', r);
+  for (const r of (Array.isArray(data.journal) ? data.journal : [])) if (r && r.date) await saveRecord('journal', r);
 }
