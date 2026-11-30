@@ -1,0 +1,9 @@
+{
+  "name": "uri-ban-diary",
+  "private": true,
+  "description": "학교에서 하루 종일 띄워 두는 선생님 다이어리 웹앱",
+  "scripts": {
+    "start": "python3 -m http.server 8080 --directory public",
+    "test": "node --test tests/*.test.mjs"
+  }
+}

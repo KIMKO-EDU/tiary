@@ -1,0 +1,14 @@
+rules_version = '2';
+// 우리반 다이어리 보안 규칙 (1단계)
+// - 내 데이터(users/{내 uid} 아래)는 나만 읽고 쓸 수 있어요.
+// - 2단계 "학년 방"을 만들 때 rooms 규칙(학년부장만 시간표 변경)을 여기에 더해요.
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /users/{uid} {
+      allow read, write: if request.auth != null && request.auth.uid == uid;
+      match /{document=**} {
+        allow read, write: if request.auth != null && request.auth.uid == uid;
+      }
+    }
+  }
+}
