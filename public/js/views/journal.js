@@ -62,10 +62,30 @@ export function formsUrl(r, which = 'main') {
   return `#forms?t=${tpl}&pf=${b64}`;
 }
 // 받아야 할 서류 (지난 45일)
+export const isTrip = r => r.reason === '출석인정' && /체험/.test(r.reasonText || '');
 export function docsPending(t = today()) {
-  return state.attendance.filter(r => r.docNeeded && !r.docDone && r.date >= addDays(t, -45) && r.date <= t)
-    .map(r => ({ ...r, label: docFor(r)?.name || '증빙' })).sort((a, b) => a.date.localeCompare(b.date));
+  const out = [];
+  state.attendance.forEach(r => {
+    if (isTrip(r)) {
+      const end = r.endDate || r.date;
+      if (!r.applyDone && r.date <= addDays(t, 30) && end >= addDays(t, -60)) out.push({ ...r, label: '체험학습 신청서' });
+      else if (r.applyDone && !r.reportDone && end <= t && end >= addDays(t, -60)) out.push({ ...r, label: '체험학습 결과보고서' });
+      return;
+    }
+    if (r.docNeeded && !r.docDone && r.date >= addDays(t, -45) && r.date <= t) out.push({ ...r, label: docFor(r)?.name || '증빙' });
+  });
+  return out.sort((a, b) => a.date.localeCompare(b.date));
 }
+// 학년도(3월~다음 해 2월) 동안 번호별 교외체험학습 수업일수
+export function tripDaysByNo(year) {
+  const from = `${year}-03-01`, to = `${year + 1}-02-29`;
+  const out = {};
+  state.attendance.filter(isTrip).forEach(r => {
+    for (let d = r.date; d <= (r.endDate || r.date); d = addDays(d, 1)) if (d >= from && d <= to && recOn(r, d)) out[r.no] = (out[r.no] || 0) + 1;
+  });
+  return out;
+}
+const yearOf = d => (+d.slice(5, 7) < 3 ? +d.slice(0, 4) - 1 : +d.slice(0, 4));
 
 /* ---------- 화면 ---------- */
 export function render(root) {
@@ -127,6 +147,13 @@ function drawForm() {
     if (!ui.nos.size) { toast('번호를 골라 주세요'); return; }
     const reasonText = $('#aText', el).value.trim();
     if (/[가-힣]{2,4}\s*(학생|이가|이는|군|양)(?=\s|$|[,.])/.test(reasonText)) { if (!confirm('사유에 학생 이름이 들어간 것 같아요. 그대로 저장할까요?')) return; }
+    const trip = ui.reason === '출석인정' && /체험/.test(reasonText);
+    const limit = Number(state.profile?.tripLimit) || 0;
+    if (trip && limit) {
+      const used = tripDaysByNo(yearOf(date)), add = schoolDays(date, end && end > date ? end : date);
+      const over = [...ui.nos].filter(n => (used[n] || 0) + add > limit);
+      if (over.length && !confirm(`${over.map(n => `${n}번(${(used[n] || 0) + add}일)`).join(', ')}은 연간 허용 ${limit}일을 넘어요. 그래도 저장할까요?`)) return;
+    }
     const recs = [];
     for (const no of [...ui.nos].sort((a, b) => a - b)) {
       recs.push(await saveRecord('attendance', { date, endDate: end && end > date ? end : null, no, kind: ui.kind, reason: ui.reason, reasonText: reasonText || null, docNeeded: $('#aDoc', el).checked, docDone: false }));
@@ -134,7 +161,7 @@ function drawForm() {
     ui.nos.clear(); ui.sel = date; ui.kind = '결석'; ui.reason = '질병';
     if (document.activeElement) document.activeElement.blur();
     drawForm(); drawCal(); drawDay(); drawSummary();
-    toast(`${recs.map(r => r.no).join(', ')}번 ${ui.reason}${ui.kind} 저장했어요`, { label: '되돌리기', run: () => recs.forEach(r => deleteRecord('attendance', r.id)) });
+    toast(`${recs.map(r => r.no).join(', ')}번 ${label(recs[0])} 저장했어요`, { label: '되돌리기', run: () => recs.forEach(r => deleteRecord('attendance', r.id)) });
   };
 }
 
@@ -179,7 +206,11 @@ function drawDay() {
         <div class="row" style="justify-content:space-between"><b style="font-size:16px">${r.no}번 <span class="chip a-${r.reason}" style="display:inline">${esc(label(r))}</span></b>
           <button type="button" class="btn sm warn" data-adel="${esc(r.id)}" aria-label="${r.no}번 기록 지우기">지우기</button></div>
         <div class="note">${esc(r.reasonText || '사유 없음')}${r.endDate ? ` · ${esc(fmtMD(r.date))}~${esc(fmtMD(r.endDate))} (${days}일)` : ''}</div>
-        ${r.docNeeded ? `<label class="row note" style="font-weight:700"><input type="checkbox" data-adoc="${esc(r.id)}" ${r.docDone ? 'checked' : ''} style="width:18px;height:18px"> ${esc(d?.name || '증빙')} 받음</label>` : ''}
+        ${isTrip(r) ? `<div class="trip">
+            <label class="row note" style="font-weight:700"><input type="checkbox" data-trip="applyDone" data-id="${esc(r.id)}" ${r.applyDone ? 'checked' : ''} style="width:18px;height:18px"> ① 신청서 받음</label>
+            <label class="row note" style="font-weight:700"><input type="checkbox" data-trip="approved" data-id="${esc(r.id)}" ${r.approved ? 'checked' : ''} style="width:18px;height:18px"> ② 승인(결재) 끝</label>
+            <label class="row note" style="font-weight:700"><input type="checkbox" data-trip="reportDone" data-id="${esc(r.id)}" ${r.reportDone ? 'checked' : ''} style="width:18px;height:18px"> ③ 결과보고서 받음</label>
+          </div>` : r.docNeeded ? `<label class="row note" style="font-weight:700"><input type="checkbox" data-adoc="${esc(r.id)}" ${r.docDone ? 'checked' : ''} style="width:18px;height:18px"> ${esc(d?.name || '증빙')} 받음</label>` : ''}
         ${d ? `<div class="row"><a class="btn sm main" href="${esc(formsUrl(r))}">${esc(d.name)} 출력</a>${d.report ? `<a class="btn sm" href="${esc(formsUrl(r, 'report'))}">결과보고서</a>` : ''}</div>` : ''}
       </div>`;
     }).join('') || '<div class="empty">출결 기록이 없어요</div>'}</div>
@@ -192,6 +223,7 @@ function drawDay() {
     const r = state.attendance.find(x => x.id === b.dataset.adel);
     await deleteRecord('attendance', r.id); toast(`${r.no}번 기록을 지웠어요`, { label: '되돌리기', run: () => saveRecord('attendance', r) });
   });
+  $$('[data-trip]', el).forEach(c => c.onchange = () => { const r = state.attendance.find(x => x.id === c.dataset.id); saveRecord('attendance', { ...r, [c.dataset.trip]: c.checked }); });
   $$('[data-adoc]', el).forEach(c => c.onchange = () => { const r = state.attendance.find(x => x.id === c.dataset.adoc); saveRecord('attendance', { ...r, docDone: c.checked }); });
   $('#jNote', el).onblur = async e => {
     const v = e.target.value.trim();
@@ -219,6 +251,17 @@ function drawSummary() {
   el.innerHTML = `<h2>${m + 1}월 출결 요약 <span class="note">· 날짜 수 기준(여러 날 기록은 수업일만 세요)</span></h2>
     ${nos.length ? `<div class="tbl-wrap" style="border-width:2px"><table class="week" style="font-size:14px"><thead><tr><th style="width:70px">번호</th>${cols.map(([k, r]) => `<th>${r}${k}</th>`).join('')}</tr></thead>
       <tbody>${nos.map(n => `<tr><th>${n}번</th>${cols.map(([k, r]) => `<td style="height:auto">${byNo[n][k + '|' + r] || ''}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`
-      : '<div class="empty">이번 달 출결 기록이 없어요</div>'}`;
+      : '<div class="empty">이번 달 출결 기록이 없어요</div>'}
+    ${tripHTML()}`;
+  const lim = $('#tripLim', el);
+  if (lim) lim.onchange = () => saveProfile({ tripLimit: Math.max(0, +lim.value || 0) || null });
+}
+function tripHTML() {
+  const yr = yearOf(isoOf(new Date(ui.ym[0], ui.ym[1], 1)));
+  const used = tripDaysByNo(yr), limit = Number(state.profile?.tripLimit) || 0;
+  const nos = Object.keys(used).map(Number).sort((a, b) => a - b);
+  return `<h2 style="margin-top:16px">${yr}학년도 교외체험학습 사용 일수</h2>
+    <label class="row note" style="font-weight:700">연간 허용 일수 <input id="tripLim" type="number" min="0" max="60" value="${limit || ''}" placeholder="예: 20" style="width:70px;min-height:34px;border:2px solid var(--ink);border-radius:8px;padding:0 6px"> 일 <span>(학교 학업성적관리규정을 확인해 주세요)</span></label>
+    ${nos.length ? `<div class="row" style="margin-top:8px">${nos.map(n => `<span class="ck ${limit && used[n] > limit ? 'over' : limit && used[n] >= limit - 2 ? 'warn' : ''}">${n}번 ${used[n]}${limit ? '/' + limit : ''}일</span>`).join('')}</div>` : '<div class="empty">올해 교외체험학습 기록이 없어요</div>'}`;
 }
 function isoOf(d) { return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; }

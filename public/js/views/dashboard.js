@@ -9,6 +9,7 @@ import { openRoomItem } from './roomitem.js';
 import { openMessenger } from './messenger.js';
 import { uncheckedMine, isOwner, inRoom, myChangesOn } from '../room.js';
 import { docsPending } from './journal.js';
+import { budgetAlerts } from './budget.js';
 
 const ui = {
   sel: today(),
@@ -140,7 +141,8 @@ function alerts(t) {
     const open = (state.room.requests || []).filter(r => r.status === 'open');
     if (open.length) out.push({ color: '#c2410c', text: `학년 선생님 변경 요청 ${open.length}건`, href: '#room' });
   }
-  docsPending().slice(0, 3).forEach(a => out.push({ color: '#0f766e', text: `서류 · ${fmtMD(a.date)} ${a.no}번 ${a.label} 서류 받기`, href: '#journal?d=' + a.date }));
+  docsPending().slice(0, 3).forEach(a => out.push({ color: '#0f766e', text: `서류 · ${fmtMD(a.date)} ${a.no}번 ${a.label} 받기`, href: '#journal?d=' + a.date }));
+  budgetAlerts(t).slice(0, 3).forEach(a => out.push({ color: '#a16207', ...a }));
   if (!state.timetable) out.push({ color: '#6d28d9', text: '연간시간표 PDF를 올려 주세요', href: '#timetable' });
   if (!state.profile?.grade) out.push({ color: '#d97706', text: '설정에서 학년·반을 적어 주세요', href: '#settings' });
   return out;

@@ -103,6 +103,12 @@
     /* 인쇄: 선택한 쪽만, 실제 크기로 */
     @page { size:A4; margin:0; }
     html.embed .topband { display:none; }
+    .roomforms h2 { font-size:18px; }
+    .shared { display:flex; align-items:center; gap:8px; padding:6px 0; border-bottom:1px dashed #e7dcc6; }
+    .shared .em { font-size:20px; }
+    .shared .sn { flex:1; min-width:0; font-weight:700; display:flex; flex-direction:column; }
+    .shared .sn small { font-weight:400; color:#7a6a55; font-size:12px; }
+    .btn.sm { min-height:34px; padding:0 10px; font-size:13px; }
     html.embed body { background:transparent; }
     @media print {
       body { background:#fff; }
@@ -270,6 +276,7 @@ async function load() {
   if (!templates.some(t => t.id === cur)) cur = templates[0].id;
   const pf = takePrefill();
   renderAll();
+  toApp({ type: 'hello' });
   if (pf) toast(`다이어리에서 ${pf['번호'] ? pf['번호'] + '번 ' : ''}정보를 가져왔어요. 학생·보호자 이름만 적어 주세요.`);
 }
 // 다이어리 학급일지에서 넘어온 값 (주소의 # 뒤에만 담겨 서버로 가지 않아요. 이름은 들어 있지 않아요)
@@ -303,6 +310,7 @@ function renderPanel() {
   p.innerHTML = `
     <div class="tpl-list">${list}</div>
     <div class="row-btns"><button type="button" class="btn" id="addTpl">＋ 새 양식 추가</button><button type="button" class="btn" id="impTpl">📂 양식 파일 불러오기</button></div>
+    ${roomPanelHTML(t)}
     <div class="privacy">🔒 입력한 학생 정보는 <b>저장되지도, 어디로 보내지지도 않아요.</b> 창을 닫으면 사라져요. (학년·반·담임 이름처럼 "기억" 표시가 있는 칸만 이 컴퓨터에 남아요.)</div>
     <div class="card"><h2>${esc(t.emoji || '📄')} ${esc(t.name)} 입력</h2>${fields || '<p class="note">이 양식에는 아직 입력 항목이 없어요. 오른쪽 위 "✏️ 칸 편집"에서 칸을 만들어 주세요.</p>'}</div>
     <div class="row-btns"><button type="button" class="btn big main" data-act="print">🖨️ 인쇄하기</button></div>
@@ -311,6 +319,7 @@ function renderPanel() {
   p.querySelectorAll('[data-tpl]').forEach(b => b.onclick = () => select(b.dataset.tpl));
   $('#addTpl').onclick = newTemplateModal;
   $('#impTpl').onclick = importTemplate;
+  bindRoomPanel(t);
   bindFields(t);
 }
 function fieldHTML(t, v) {
@@ -785,6 +794,58 @@ function importTemplate() {
   };
   inp.click();
 }
+
+/* ---------- 학년 방 양식 나누기 (다이어리 안에서 열렸을 때만) ---------- */
+// 다이어리 앱과 postMessage로만 이야기해요. 같은 주소(origin)에서 온 메시지만 믿어요.
+const ROOM = { inRoom: false, roomName: '', list: [], busy: false };
+const embedded = window.self !== window.top;
+function toApp(msg) { if (embedded) window.parent.postMessage({ src: 'tiary-forms', ...msg }, location.origin); }
+function roomPanelHTML(t) {
+  if (!embedded || !ROOM.inRoom) return '';
+  const items = ROOM.list.map(f => `<div class="shared">
+      <span class="em">${esc(f.emoji || '📄')}</span>
+      <span class="sn">${esc(f.name)}<small>${esc(f.byName || '')}${f.classNo ? ' · ' + esc(f.classNo) + '반' : ''}${f.mine ? ' · 내가 올림' : ''}</small></span>
+      <button type="button" class="btn sm" data-sget="${esc(f.id)}" ${f.status === 'uploading' ? 'disabled' : ''}>${f.status === 'uploading' ? '올리는 중' : '가져오기'}</button>
+      ${f.canDelete ? `<button type="button" class="btn sm" data-sdel="${esc(f.id)}" aria-label="공유 그만하기">✕</button>` : ''}
+    </div>`).join('');
+  return `<div class="card roomforms"><h2>👥 ${esc(ROOM.roomName || '학년 방')} 양식</h2>
+    ${items || '<p class="note">아직 나눈 양식이 없어요.</p>'}
+    <button type="button" class="btn" id="sShare" ${ROOM.busy ? 'disabled' : ''}>📤 "${esc(t.name)}" 학년 방에 나누기</button>
+    <p class="note">칸 위치와 항목만 나눠요. 입력한 학생 정보는 함께 가지 않아요.</p></div>`;
+}
+function bindRoomPanel(t) {
+  if (!embedded || !ROOM.inRoom) return;
+  const sh = $('#sShare');
+  if (sh) sh.onclick = () => {
+    const data = clone(t); delete data.modified;
+    const same = ROOM.list.find(f => f.mine && f.name === t.name);
+    if (same && !confirm(`"${t.name}" 양식을 이미 나눴어요. 지금 것으로 바꿀까요?`)) return;
+    ROOM.busy = true; renderPanel();
+    toApp({ type: 'share', template: data, replaceId: same ? same.id : null });
+  };
+  document.querySelectorAll('[data-sget]').forEach(b => b.onclick = () => { b.disabled = true; b.textContent = '가져오는 중'; toApp({ type: 'get', id: b.dataset.sget }); });
+  document.querySelectorAll('[data-sdel]').forEach(b => b.onclick = () => { if (confirm('학년 방에서 이 양식을 내릴까요? 이미 가져간 선생님 것은 그대로 남아요.')) toApp({ type: 'unshare', id: b.dataset.sdel }); });
+}
+window.addEventListener('message', async e => {
+  if (e.origin !== location.origin || e.source !== window.parent || !e.data || e.data.src !== 'tiary-app') return;
+  const d = e.data;
+  if (d.type === 'room') { ROOM.inRoom = !!d.inRoom; ROOM.roomName = d.roomName || ''; ROOM.list = Array.isArray(d.list) ? d.list : []; if (!editMode && templates.length) renderPanel(); }
+  else if (d.type === 'done') { ROOM.busy = false; toast(d.msg || (d.ok ? '완료했어요.' : '하지 못했어요.')); if (!editMode) renderPanel(); }
+  else if (d.type === 'template') {
+    const t = cleanTemplate(d.template);
+    if (!t) { toast('양식을 읽지 못했어요.'); renderPanel(); return; }
+    const old = templates.find(x => x.sharedFrom === d.id);
+    if (old && confirm(`"${old.name}"을 학년 방의 새 버전으로 바꿀까요? (취소하면 새 양식으로 하나 더 만들어요)`)) {
+      Object.assign(t, { id: old.id, builtin: false, created: old.created, sharedFrom: d.id, name: old.name });
+      if (!await dbPut(t)) return;
+      templates[templates.indexOf(old)] = t; select(t.id); toast(`"${t.name}"을 새 버전으로 바꿨어요.`); return;
+    }
+    t.id = uid('t'); t.builtin = false; t.created = Date.now(); t.sharedFrom = d.id;
+    if (templates.some(x => x.name === t.name)) t.name += ' (학년 방)';
+    if (!await dbPut(t)) return;
+    templates.push(t); select(t.id); toast(`"${t.name}" 양식을 가져왔어요. 내 양식으로 저장됐어요.`);
+  }
+});
 
 /* ---------- 시작 ---------- */
 function renderAll() { renderPanel(); renderViewer(); }

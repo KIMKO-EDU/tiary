@@ -5,15 +5,17 @@ import * as dashboard from './views/dashboard.js';
 import * as timetable from './views/timetable.js';
 import * as settings from './views/settings.js';
 import * as journal from './views/journal.js';
+import * as budget from './views/budget.js';
+import { startFormsBridge } from './formsbridge.js';
 import * as roomView from './views/room.js';
 import { startRoom, uncheckedMine, isOwner } from './room.js';
 import { subscribe } from './store.js';
 import { today } from './dates.js';
 
-const ROUTES = { today: dashboard, timetable, settings, journal, room: roomView, forms: { render() {} } };
+const ROUTES = { today: dashboard, timetable, settings, journal, budget, room: roomView, forms: { render() {} } };
 const NAV = [
   ['today', '오늘'], ['timetable', '시간표'], ['forms', '서류출력실'],
-  ['journal', '학급일지'], ['room', '학년 방'], ['soon', '예산', '3단계'], ['settings', '설정'],
+  ['journal', '학급일지'], ['room', '학년 방'], ['budget', '예산'], ['settings', '설정'],
 ];
 let cleanup = null;
 
@@ -108,6 +110,7 @@ watchAuth(user => {
   roomReady = startRoom().catch(e => console.error(e));
   shell(); route();
   subscribe(badge);
+  startFormsBridge();
   roomReady.then(badge);
 }).catch(e => { console.error(e); document.body.innerHTML = '<p style="padding:20px">앱을 시작하지 못했어요. 새로고침해 주세요.</p>'; });
 

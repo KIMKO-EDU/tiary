@@ -205,3 +205,30 @@ main{max-width:1400px;margin:0 auto;padding:18px 20px 48px}
 
 /* 서류출력실을 메뉴 아래에 띄우기 */
 #formsHost iframe{display:block;width:100%;border:0;background:#fffdf8}
+
+/* 3단계: 예산 · 체험학습 */
+.bgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:12px}
+.bcard{display:flex;flex-direction:column;gap:4px;text-align:left;border:3px solid var(--ink);border-radius:16px;background:#fff;padding:14px;cursor:pointer;font:inherit;color:inherit}
+.bcard.sel{background:var(--sun-soft);box-shadow:4px 4px 0 var(--ink)}
+.bcard.arch{opacity:.6}
+.bcard.over{border-color:#b91c1c}
+.bcard .bname{font-weight:700;font-size:16px}
+.bcard .bremain{font-family:var(--font-title,inherit);font-size:26px}
+.bcard.over .bremain{color:#b91c1c}
+.bbar{display:flex;height:12px;border-radius:999px;background:#f1ece1;overflow:hidden;border:2px solid var(--ink);margin:4px 0}
+.bbar .sp{background:var(--c)}
+.bbar .pl{background:repeating-linear-gradient(45deg,#c4b5fd 0 5px,#ede9fe 5px 10px)}
+.bstats{display:flex;flex-wrap:wrap;gap:16px;margin:6px 0}
+.bstats>div{display:flex;flex-direction:column;min-width:96px}
+.bstats b{font-size:17px}
+.bstats .big b{font-size:24px;color:var(--c)}
+table.ledger{width:100%;border-collapse:collapse;font-size:14px}
+.ledger th,.ledger td{border-bottom:1px solid var(--line);padding:7px 8px;text-align:left;vertical-align:middle}
+.ledger th{background:#faf5ea;font-size:13px}
+.ledger .num{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+.ledger .add{color:var(--green)}
+.ledger tr.planned td{color:var(--muted);background:repeating-linear-gradient(45deg,#fff 0 8px,#faf7ff 8px 16px)}
+.ledger .nowrap{white-space:nowrap}
+.trip{display:flex;flex-direction:column;gap:2px;border-left:4px solid var(--green);padding-left:8px}
+.ck.warn{border-color:#d97706;background:#fef3c7;color:#92400e}
+.ck.over{border-color:#b91c1c;background:#fee2e2;color:#991b1b}

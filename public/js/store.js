@@ -21,6 +21,8 @@ export const state = {
   timetable: null,        // { days, events, plan, imports }
   attendance: [],         // 출결: { date, endDate, no(번호), kind, reason, reasonText, docs } — 학생 이름은 저장하지 않아요
   journal: [],            // 학급일지 메모: { id:'n'+날짜, date, note }
+  budgets: [],            // 예산: { name, year, total, memo, archived }
+  budgetLogs: [],         // 예산 기록: { budgetId, date, kind:'spend'|'add', amount, title, vendor, status:'done'|'planned', receipt }
   room: null,             // 학년 방 (room.js가 채워요)
 };
 
@@ -40,7 +42,7 @@ export const local = {
   room: null,            // 체험 모드의 학년 방
   load() { try { return JSON.parse(localStorage.getItem(LS)) || {}; } catch (e) { return {}; } },
   save() {
-    try { localStorage.setItem(LS, JSON.stringify({ profile: state.profile, items: state.items, timetable: state.timetable, attendance: state.attendance, journal: state.journal, localRoom: local.room })); }
+    try { localStorage.setItem(LS, JSON.stringify({ profile: state.profile, items: state.items, timetable: state.timetable, attendance: state.attendance, journal: state.journal, budgets: state.budgets, budgetLogs: state.budgetLogs, localRoom: local.room })); }
     catch (e) { console.error(e); }
   },
 };
@@ -72,6 +74,8 @@ export async function watchAuth(cb) {
     state.timetable = d.timetable || null;
     state.attendance = d.attendance || [];
     state.journal = d.journal || [];
+    state.budgets = d.budgets || [];
+    state.budgetLogs = d.budgetLogs || [];
     local.room = d.localRoom || null;
     cb(state.user); emit();
     return;
@@ -103,11 +107,13 @@ export async function signOutNow() {
 async function loadAll() {
   const { api } = fb;
   const col = n => api.getDocs(api.collection(fb.db, 'users', state.user.uid, n));
-  const [p, t, its, att, jr] = await Promise.all([
-    api.getDoc(userDoc()), api.getDoc(userDoc('meta', 'timetable')), col('items'), col('attendance'), col('journal'),
+  const [p, t, its, att, jr, bg, bl] = await Promise.all([
+    api.getDoc(userDoc()), api.getDoc(userDoc('meta', 'timetable')), col('items'), col('attendance'), col('journal'), col('budgets'), col('budgetLogs'),
   ]);
   state.attendance = att.docs.map(d => ({ id: d.id, ...d.data() }));
   state.journal = jr.docs.map(d => ({ id: d.id, ...d.data() }));
+  state.budgets = bg.docs.map(d => ({ id: d.id, ...d.data() }));
+  state.budgetLogs = bl.docs.map(d => ({ id: d.id, ...d.data() }));
   state.profile = { ...defaultProfile(state.user), ...(p.exists() ? p.data().profile : {}) };
   state.timetable = t.exists() ? t.data() : null;
   state.items = its.docs.map(d => ({ id: d.id, ...d.data() }));
@@ -164,7 +170,7 @@ export async function saveTimetable(tt) {
 }
 
 /* ---------------- 출결·학급일지 (컬렉션 공통) ---------------- */
-const COLS = { attendance: 'attendance', journal: 'journal' };
+const COLS = { attendance: 'attendance', journal: 'journal', budgets: 'budgets', budgetLogs: 'budgetLogs' };
 export async function saveRecord(coll, rec) {
   if (!COLS[coll]) throw new Error('coll');
   const now = Date.now();
@@ -207,7 +213,7 @@ export async function callOrganize(payload) {
 
 /* ---------------- 백업 ---------------- */
 export function exportAll() {
-  return { kind: 'teacher-diary-backup', version: 1, exportedAt: new Date().toISOString(), profile: state.profile, items: state.items, timetable: state.timetable, attendance: state.attendance, journal: state.journal };
+  return { kind: 'teacher-diary-backup', version: 1, exportedAt: new Date().toISOString(), profile: state.profile, items: state.items, timetable: state.timetable, attendance: state.attendance, journal: state.journal, budgets: state.budgets, budgetLogs: state.budgetLogs };
 }
 export async function importAll(data) {
   if (!data || data.kind !== 'teacher-diary-backup') throw new Error('backup');
@@ -216,4 +222,6 @@ export async function importAll(data) {
   if (data.timetable) await saveTimetable(data.timetable);
   for (const r of (Array.isArray(data.attendance) ? data.attendance : [])) if (r && r.date && r.no) await saveRecord('attendance', r);
   for (const r of (Array.isArray(data.journal) ? data.journal : [])) if (r && r.date) await saveRecord('journal', r);
+  for (const r of (Array.isArray(data.budgets) ? data.budgets : [])) if (r && r.name) await saveRecord('budgets', r);
+  for (const r of (Array.isArray(data.budgetLogs) ? data.budgetLogs : [])) if (r && r.budgetId) await saveRecord('budgetLogs', r);
 }

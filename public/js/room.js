@@ -11,7 +11,7 @@
 import { state, uid, saveProfile, getFb, fbInit, emitChange, local } from './store.js';
 import { toast } from './ui.js';
 
-const EMPTY = () => ({ info: null, role: null, members: [], changes: [], events: [], checks: [], requests: [], ready: false, error: null });
+const EMPTY = () => ({ info: null, role: null, members: [], changes: [], events: [], checks: [], requests: [], forms: [], ready: false, error: null });
 let unsubs = [];
 let previewMember = false;          // 체험 모드: 구성원 화면 미리보기
 
@@ -72,7 +72,7 @@ export async function startRoom() {
       emitChange();
     }));
   };
-  listen('members', 'classNo'); listen('changes', 'date'); listen('events', 'date'); listen('checks'); listen('requests', 'createdAt');
+  listen('members', 'classNo'); listen('changes', 'date'); listen('events', 'date'); listen('checks'); listen('requests', 'createdAt'); listen('forms', 'name');
 }
 export function stopRoom() { unsubs.forEach(u => { try { u(); } catch (e) {} }); unsubs = []; }
 
@@ -80,11 +80,11 @@ export function stopRoom() { unsubs.forEach(u => { try { u(); } catch (e) {} });
 function notifyNew(name, snap) {
   const added = snap.docChanges().filter(c => c.type === 'added' && c.doc.data().createdBy !== myUid()).map(c => c.doc.data());
   if (!added.length) return;
-  const label = { changes: '시간표 변경', events: '학년 일정', requests: '변경 요청' }[name];
+  const label = { changes: '시간표 변경', events: '학년 일정', requests: '변경 요청', forms: '공유 양식' }[name];
   if (!label) return;
   if (name === 'requests' && !isOwner()) return;
   const first = added[0];
-  const msg = `${label}: ${first.title || first.text || ''}${added.length > 1 ? ` 외 ${added.length - 1}건` : ''}`;
+  const msg = `${label}: ${first.title || first.text || first.name || ''}${added.length > 1 ? ` 외 ${added.length - 1}건` : ''}`;
   toast(msg);
   try {
     if ('Notification' in window && Notification.permission === 'granted') new Notification('우리반 다이어리 · 학년 방', { body: msg, tag: 'room-' + name });
@@ -255,3 +255,55 @@ export async function answerRequest(id, status, reply) {
   return put('requests', { ...r, status, reply: reply || null, answeredAt: Date.now() });
 }
 export async function deleteRequest(id) { return del('requests', id); }
+
+/* ---------------- 서류 양식 나누기 ---------------- */
+// rooms/{r}/forms/{id}            { name, emoji, uid, byName, parts, size, status:'uploading'|'ready' }
+// rooms/{r}/forms/{id}/parts/{n}  { d: 양식 JSON 조각 }  (양식에 배경 그림이 들어 있어 1MB를 넘을 수 있어서 나눠 저장해요)
+const PART = 500000;
+const MAX_FORM = 8 * 1024 * 1024;
+export function sharedForms() { return (state.room?.forms || []).filter(f => f.status !== 'uploading' || f.uid === myUid()); }
+export function canDeleteForm(f) { return f.uid === myUid() || state.room?.role === 'owner'; }
+
+export async function shareForm(tpl, { replaceId } = {}) {
+  if (!state.room?.info) throw new Error('학년 방에 들어가 있지 않아요');
+  const json = JSON.stringify(tpl);
+  if (json.length > MAX_FORM) throw new Error('양식이 너무 커요(8MB까지). 그림 쪽수를 줄여 주세요');
+  const chunks = []; for (let i = 0; i < json.length; i += PART) chunks.push(json.slice(i, i + PART));
+  const meta = { name: String(tpl.name || '양식').slice(0, 60), emoji: tpl.emoji || '📄', uid: myUid(), byName: state.profile?.name || state.user?.name || '',
+    classNo: myClass(), parts: chunks.length, size: json.length, pages: (tpl.pages || []).length };
+  const id = replaceId || uid('f');
+  if (state.mode === 'local') {
+    local.formBodies = local.formBodies || {}; local.formBodies[id] = json;
+    await put('forms', { ...meta, id, status: 'ready' });
+    return id;
+  }
+  const { api, db } = getFb();
+  const base = ['rooms', state.room.info.id, 'forms', id];
+  await api.setDoc(api.doc(db, ...base), { ...meta, status: 'uploading', createdBy: myUid(), createdAt: Date.now(), updatedAt: Date.now() });
+  for (let i = 0; i < chunks.length; i++) await api.setDoc(api.doc(db, ...base, 'parts', String(i)), { d: chunks[i] });
+  await api.updateDoc(api.doc(db, ...base), { status: 'ready', updatedAt: Date.now() });
+  return id;
+}
+
+export async function getSharedForm(id) {
+  const f = (state.room?.forms || []).find(x => x.id === id);
+  if (!f) throw new Error('양식을 찾지 못했어요');
+  if (state.mode === 'local') return JSON.parse(local.formBodies?.[id] || 'null');
+  const { api, db } = getFb();
+  const parts = [];
+  for (let i = 0; i < f.parts; i++) {
+    const s = await api.getDoc(api.doc(db, 'rooms', state.room.info.id, 'forms', id, 'parts', String(i)));
+    if (!s.exists()) throw new Error('양식 일부가 없어요. 올린 선생님께 다시 공유해 달라고 해 주세요');
+    parts.push(s.data().d);
+  }
+  return JSON.parse(parts.join(''));
+}
+
+export async function unshareForm(id) {
+  const f = (state.room?.forms || []).find(x => x.id === id); if (!f) return;
+  if (!canDeleteForm(f)) throw new Error('올린 선생님이나 학년부장만 지울 수 있어요');
+  if (state.mode === 'local') { if (local.formBodies) delete local.formBodies[id]; return del('forms', id); }
+  const { api, db } = getFb();
+  for (let i = 0; i < (f.parts || 0); i++) { try { await api.deleteDoc(api.doc(db, 'rooms', state.room.info.id, 'forms', id, 'parts', String(i))); } catch (e) { console.error(e); } }
+  return del('forms', id);
+}
