@@ -10,7 +10,7 @@ import { startRoom, uncheckedMine, isOwner } from './room.js';
 import { subscribe } from './store.js';
 import { today } from './dates.js';
 
-const ROUTES = { today: dashboard, timetable, settings, journal, room: roomView };
+const ROUTES = { today: dashboard, timetable, settings, journal, room: roomView, forms: { render() {} } };
 const NAV = [
   ['today', '오늘'], ['timetable', '시간표'], ['forms', '서류출력실'],
   ['journal', '학급일지'], ['room', '학년 방'], ['soon', '예산', '3단계'], ['settings', '설정'],
@@ -23,7 +23,7 @@ function shell() {
       <a class="logo" href="#today">우리반 다이어리</a>
       <nav class="nav" aria-label="주 메뉴">
         ${NAV.map(([k, l, s]) => k === 'soon' ? `<span class="soon" title="${s}에서 만들어요">${l}<small>${s}</small></span>`
-          : k === 'forms' ? `<a href="forms.html">${l}</a>` : `<a href="#${k}" data-nav="${k}">${l}${k === 'room' ? '<span class="badge" id="roomBadge" hidden></span>' : ''}</a>`).join('')}
+            : `<a href="#${k}" data-nav="${k}">${l}${k === 'room' ? '<span class="badge" id="roomBadge" hidden></span>' : ''}</a>`).join('')}
       </nav>
       <div class="me">
         ${state.mode === 'local' ? '<span class="mode-badge" title="이 브라우저에만 저장돼요">체험 모드</span>' : ''}
@@ -32,7 +32,8 @@ function shell() {
         <button type="button" class="icon-btn" id="narrow" title="좁은 창으로 띄우기" aria-label="좁은 창으로 띄우기">${ICON.narrow}</button>
       </div>
     </div></header>
-    <main id="view"></main>`;
+    <main id="view"></main>
+    <div id="formsHost" hidden></div>`;
   $('#narrow').onclick = () => {
     const w = window.open(location.href.split('#')[0] + '#today', 'diary_narrow', 'width=420,height=900');
     if (!w) toast('팝업이 막혔어요. 브라우저 주소창의 팝업 허용을 눌러 주세요.');
@@ -54,10 +55,34 @@ function route() {
     if (a.dataset.nav === key) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
   });
   if (cleanup) { try { cleanup(); } catch (e) {} }
-  const view = $('#view');
+  cleanup = null;
+  const view = $('#view'), host = $('#formsHost');
+  if (key === 'forms') { view.hidden = true; host.hidden = false; view.innerHTML = ''; showForms(host); window.scrollTo(0, 0); return; }
+  host.hidden = true; view.hidden = false;
   cleanup = R.render(view) || null;
   window.scrollTo(0, 0);
 }
+
+// 서류출력실: 메뉴 아래에 그대로 띄워요. 한 번 연 뒤에는 다른 탭에 다녀와도 적던 내용이 남아 있어요(창을 닫으면 사라짐).
+// 학급일지에서 넘어올 때는 #forms?t=양식&pf=값 으로 와요(값은 서버로 가지 않아요).
+function showForms(host) {
+  const q = new URLSearchParams(location.hash.split('?')[1] || '');
+  const t = q.get('t'), pf = q.get('pf');
+  let fr = host.querySelector('iframe');
+  if (!fr || t || pf) {
+    const src = `forms.html?embed=1${t ? '&t=' + encodeURIComponent(t) : ''}${pf ? '#pf=' + pf : ''}`;
+    if (!fr) { fr = document.createElement('iframe'); fr.title = '서류출력실'; host.appendChild(fr); }
+    fr.src = src;
+  }
+  if (t || pf) history.replaceState(null, '', location.pathname + '#forms');
+  fitForms();
+}
+function fitForms() {
+  const host = document.getElementById('formsHost'), fr = host?.querySelector('iframe');
+  if (!fr || host.hidden) return;
+  fr.style.height = Math.max(400, innerHeight - host.getBoundingClientRect().top) + 'px';
+}
+addEventListener('resize', fitForms);
 
 function loginScreen(err) {
   document.body.innerHTML = `

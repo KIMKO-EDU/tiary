@@ -2,7 +2,11 @@
 // - Firebase 설정이 있으면: 구글 로그인 + Firestore(users/{uid}/...)에 저장
 // - 없으면: 체험 모드(이 브라우저 localStorage에 저장)
 // 화면 코드는 이 파일의 함수만 쓰고, 어디에 저장되는지는 몰라도 돼요.
-import { firebaseConfig, FIREBASE_READY, AI_ENABLED, FUNCTIONS_REGION } from './config.js';
+import * as CFG from './config.js';
+// config.js에 없는 값이 있어도 앱이 멈추지 않게 기본값을 둬요
+const { firebaseConfig, FIREBASE_READY } = CFG;
+const AI_ENABLED = CFG.AI_ENABLED === true;
+const FUNCTIONS_REGION = CFG.FUNCTIONS_REGION || 'asia-northeast3';
 
 export const DEFAULT_PERIODS = [
   { start: '09:00', end: '09:40' }, { start: '09:50', end: '10:30' }, { start: '10:40', end: '11:20' },
