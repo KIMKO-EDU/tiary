@@ -121,7 +121,7 @@ function drawLeft() {
   }
   const al = alerts(t);
   el.innerHTML = nowCard + `
-    <div class="card"><div class="row" style="justify-content:space-between"><h2>오늘 시간표</h2><a href="#timetable" class="note">주간 보기</a></div>
+    <div class="card"><div class="row" style="justify-content:space-between"><h2>오늘 시간표</h2><span class="row" style="gap:10px"><a href="#lessons" class="note">교과일지</a><a href="#timetable" class="note">주간 보기</a></span></div>
       <div class="tt-list">${tt}</div></div>
     <div class="card alerts"><h2>확인할 것 ${al.length || ''}</h2>
       <div class="note" style="margin-top:-6px">앱이 찾아낸 것 · 처리하면 사라져요</div>

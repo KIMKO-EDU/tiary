@@ -232,3 +232,56 @@ table.ledger{width:100%;border-collapse:collapse;font-size:14px}
 .trip{display:flex;flex-direction:column;gap:2px;border-left:4px solid var(--green);padding-left:8px}
 .ck.warn{border-color:#d97706;background:#fef3c7;color:#92400e}
 .ck.over{border-color:#b91c1c;background:#fee2e2;color:#991b1b}
+
+/* 4단계: 노트 · 교과일지 · 교실 도구 */
+.notes{display:flex;gap:16px;align-items:stretch}
+.nlist-wrap{flex:0 0 300px;display:flex;flex-direction:column;gap:8px;max-height:calc(100vh - 170px)}
+.nq{min-height:40px;border:2px solid var(--line);border-radius:10px;padding:0 10px}
+.nlist{display:flex;flex-direction:column;gap:4px;overflow:auto}
+.nitem{display:flex;flex-direction:column;gap:2px;text-align:left;border:2px solid transparent;border-radius:10px;background:none;padding:8px 10px;cursor:pointer;font:inherit;color:inherit}
+.nitem:hover{background:#faf5ea}
+.nitem.sel{border-color:var(--ink);background:var(--sun-soft)}
+.nitem .note{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.nedit{flex:1;min-width:0;display:flex;flex-direction:column;gap:8px}
+.ntitle{flex:1 1 220px;min-height:44px;border:none;border-bottom:2px solid var(--line);font-size:22px;font-weight:700;padding:0 4px;background:transparent}
+.nbody{flex:1;min-height:calc(100vh - 290px);border:2px solid var(--line);border-radius:12px;padding:12px;font-size:16px;line-height:1.8;resize:vertical}
+.lgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:12px}
+.lcard{display:flex;flex-direction:column;gap:6px}
+.lcard.done{border-color:var(--green)}
+.lcard.jd{background:#faf7ff}
+.lcard .lp{background:var(--ink);color:#fff;border-radius:8px;padding:2px 8px}
+.lcard .lsaved{color:var(--green);font-weight:700}
+.lprev{background:var(--sun-soft);border-radius:10px;padding:6px 10px;font-size:13px;display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.lf input,.lf textarea{min-height:36px;border:2px solid var(--line);border-radius:8px;padding:4px 8px;font:inherit}
+.lf{font-size:13px}
+.toolpane{min-height:calc(100vh - 170px);display:flex;flex-direction:column;justify-content:center;gap:14px}
+.toolpane:fullscreen{background:var(--paper,#fffaf0);padding:40px;border:0;border-radius:0}
+.big-digits{font-family:ui-monospace,Consolas,monospace;font-size:clamp(80px,16vw,220px);font-weight:700;text-align:center;line-height:1;font-variant-numeric:tabular-nums;letter-spacing:2px}
+.toolpane:fullscreen .big-digits{font-size:clamp(120px,24vw,360px)}
+.big-digits.ring{color:#dc2626;animation:blink 1s steps(2) 4}
+@keyframes blink{50%{opacity:.25}}
+.big-digits.pick{display:flex;justify-content:center;gap:24px;flex-wrap:wrap;font-size:clamp(70px,12vw,180px)}
+.big-digits.pick span{min-width:1.4em;padding:0 .15em;border:6px solid var(--ink);border-radius:24px;background:var(--sun)}
+.big-digits.pick .spin{background:#fff;opacity:.7}
+.tbar{height:14px;border:2px solid var(--ink);border-radius:999px;overflow:hidden;max-width:900px;width:100%;margin:0 auto}
+.tbar span{display:block;height:100%;background:var(--c);transition:width .25s linear}
+.btn.xl{min-height:60px;font-size:22px;padding:0 30px}
+.groups{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:12px}
+.grp{border:3px solid var(--ink);border-radius:16px;padding:12px;background:#fff}
+.grp b{font-size:20px}
+.grp div{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+.grp span{font-size:30px;font-weight:700;min-width:52px;text-align:center;border-radius:12px;background:var(--sun-soft);padding:2px 6px}
+.seatwrap{display:flex;flex-direction:column;gap:10px;max-width:1000px;width:100%;margin:0 auto}
+.board{text-align:center;background:#14532d;color:#fff;border-radius:10px;padding:8px;font-weight:700;letter-spacing:4px}
+.seats{display:grid;gap:10px}
+.seat{min-height:64px;border:3px solid var(--ink);border-radius:12px;background:#fff;font-size:28px;font-weight:700;cursor:pointer;position:relative}
+.seat.empty{border-style:dashed;border-color:var(--line);color:var(--muted)}
+.seat.lock{background:#ede9fe}
+.seat.sel{background:var(--sun);box-shadow:0 0 0 4px var(--c)}
+.seat small{position:absolute;top:2px;right:6px;font-size:13px}
+@media (max-width:760px){.notes{flex-direction:column}.nlist-wrap{flex-basis:auto;max-height:240px}.nbody{min-height:50vh}}
+@media print{
+  body.print-seats header,body.print-seats .noprint,body.print-seats #formsHost{display:none!important}
+  body.print-seats .toolpane{border:0;box-shadow:none;min-height:0}
+  body.print-seats .seat{border-color:#000}
+}

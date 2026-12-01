@@ -6,16 +6,19 @@ import * as timetable from './views/timetable.js';
 import * as settings from './views/settings.js';
 import * as journal from './views/journal.js';
 import * as budget from './views/budget.js';
+import * as notes from './views/notes.js';
+import * as lessons from './views/lessons.js';
+import * as tools from './views/tools.js';
 import { startFormsBridge } from './formsbridge.js';
 import * as roomView from './views/room.js';
 import { startRoom, uncheckedMine, isOwner } from './room.js';
 import { subscribe } from './store.js';
 import { today } from './dates.js';
 
-const ROUTES = { today: dashboard, timetable, settings, journal, budget, room: roomView, forms: { render() {} } };
+const ROUTES = { today: dashboard, timetable, settings, journal, budget, notes, lessons, tools, room: roomView, forms: { render() {} } };
 const NAV = [
-  ['today', '오늘'], ['timetable', '시간표'], ['forms', '서류출력실'],
-  ['journal', '학급일지'], ['room', '학년 방'], ['budget', '예산'], ['settings', '설정'],
+  ['today', '오늘'], ['timetable', '시간표'], ['journal', '학급일지'], ['lessons', '교과일지'], ['notes', '노트'],
+  ['tools', '교실 도구'], ['forms', '서류출력실'], ['budget', '예산'], ['room', '학년 방'], ['settings', '설정'],
 ];
 let cleanup = null;
 
@@ -56,6 +59,8 @@ function route() {
   document.querySelectorAll('[data-nav]').forEach(a => {
     if (a.dataset.nav === key) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
   });
+  // 이전 화면의 입력칸에 커서가 남아 있으면 새 화면이 "적는 중"으로 보고 그리지 않으니 먼저 빼요
+  if (document.activeElement && document.activeElement !== document.body) document.activeElement.blur();
   if (cleanup) { try { cleanup(); } catch (e) {} }
   cleanup = null;
   const view = $('#view'), host = $('#formsHost');
