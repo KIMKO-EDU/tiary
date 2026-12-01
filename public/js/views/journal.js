@@ -59,7 +59,7 @@ export function formsUrl(r, which = 'main') {
   else Object.assign(v, { '체험학습 시작일': r.date, '체험학습 종료일': r.endDate || r.date, '담임 이름': p.name || undefined });
   const json = JSON.stringify(v);
   const b64 = btoa(String.fromCharCode(...new TextEncoder().encode(json))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-  return `forms.html?t=${tpl}#pf=${b64}`;
+  return `#forms?t=${tpl}&pf=${b64}`;
 }
 // 받아야 할 서류 (지난 45일)
 export function docsPending(t = today()) {
@@ -180,7 +180,7 @@ function drawDay() {
           <button type="button" class="btn sm warn" data-adel="${esc(r.id)}" aria-label="${r.no}번 기록 지우기">지우기</button></div>
         <div class="note">${esc(r.reasonText || '사유 없음')}${r.endDate ? ` · ${esc(fmtMD(r.date))}~${esc(fmtMD(r.endDate))} (${days}일)` : ''}</div>
         ${r.docNeeded ? `<label class="row note" style="font-weight:700"><input type="checkbox" data-adoc="${esc(r.id)}" ${r.docDone ? 'checked' : ''} style="width:18px;height:18px"> ${esc(d?.name || '증빙')} 받음</label>` : ''}
-        ${d ? `<div class="row"><a class="btn sm main" href="${esc(formsUrl(r))}" target="_blank" rel="noopener">${esc(d.name)} 출력</a>${d.report ? `<a class="btn sm" href="${esc(formsUrl(r, 'report'))}" target="_blank" rel="noopener">결과보고서</a>` : ''}</div>` : ''}
+        ${d ? `<div class="row"><a class="btn sm main" href="${esc(formsUrl(r))}">${esc(d.name)} 출력</a>${d.report ? `<a class="btn sm" href="${esc(formsUrl(r, 'report'))}">결과보고서</a>` : ''}</div>` : ''}
       </div>`;
     }).join('') || '<div class="empty">출결 기록이 없어요</div>'}</div>
     <p class="note" style="margin:0">출력 버튼을 누르면 서류출력실이 열리고 학년·반·번호·날짜·사유가 채워져요. <b>학생 이름과 보호자 이름만</b> 적어서 출력하세요.</p>
