@@ -12,3 +12,5 @@ export const firebaseConfig = {
 };
 
 export const FIREBASE_READY = !!(firebaseConfig.apiKey && firebaseConfig.projectId);
+export const AI_ENABLED = false;
+export const FUNCTIONS_REGION = 'asia-northeast3';
