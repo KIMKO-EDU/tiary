@@ -102,6 +102,8 @@
 
     /* 인쇄: 선택한 쪽만, 실제 크기로 */
     @page { size:A4; margin:0; }
+    html.embed .topband { display:none; }
+    html.embed body { background:transparent; }
     @media print {
       body { background:#fff; }
       body > *:not(.wrap) { display:none !important; }
@@ -118,6 +120,7 @@
   </style>
 </head>
 <body>
+  <script>if (window.self !== window.top || /[?&]embed=1/.test(location.search)) document.documentElement.classList.add('embed');</script>
   <div class="topband"><div class="topband-inner">
     <a href="index.html#today" class="back-btn">← 다이어리로</a>
     <h1>📄 서류 출력실</h1>
