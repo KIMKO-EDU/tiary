@@ -202,3 +202,6 @@ main{max-width:1400px;margin:0 auto;padding:18px 20px 48px}
 .rv-card input[type=date],.rv-card input[type=time]{min-height:36px;border:2px solid var(--line);border-radius:8px;padding:0 6px}
 .rv-title{flex:1;min-height:38px;border:2px solid var(--line);border-radius:8px;padding:0 8px;font-weight:700;font-size:15px}
 .seg.sm button{min-height:32px;padding:0 9px;font-size:13px}
+
+/* 서류출력실을 메뉴 아래에 띄우기 */
+#formsHost iframe{display:block;width:100%;border:0;background:#fffdf8}
