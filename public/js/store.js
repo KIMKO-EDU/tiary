@@ -94,13 +94,27 @@ export async function watchAuth(cb) {
     cb(state.user); emit();
   });
 }
+// 카카오톡·네이버·메신저 앱 안의 브라우저는 구글이 로그인을 막아요(403 disallowed_useragent)
+export function inAppBrowser(ua = navigator.userAgent) {
+  if (/KAKAOTALK/i.test(ua)) return '카카오톡';
+  if (/NAVER\(inapp|NAVER/i.test(ua)) return '네이버 앱';
+  if (/Line\//i.test(ua)) return '라인';
+  if (/Instagram|FBAN|FBAV/i.test(ua)) return 'SNS 앱';
+  if (/DaumApps|whale.*inapp|BAND\//i.test(ua)) return '앱';
+  if (/Android/i.test(ua) && /; wv\)/.test(ua)) return '앱';
+  return null;
+}
+// 로그인 화면이 뜰 때 미리 불러 둬요. 누르는 순간 바로 팝업을 열어야 휴대폰이 팝업을 막지 않아요.
+export function preloadAuth() { if (FIREBASE_READY) fbInit().catch(() => {}); }
 export async function signIn() {
-  const { api, auth } = await fbInit();
+  const { api, auth } = fb || await fbInit();
   const provider = new api.GoogleAuthProvider();
   provider.setCustomParameters({ prompt: 'select_account' });
   try { await api.signInWithPopup(auth, provider); }
   catch (e) {
-    if (e && /popup/.test(e.code || '')) await api.signInWithRedirect(auth, provider);
+    // 리디렉트 로그인은 앱 주소와 authDomain이 같을 때만 휴대폰에서 제대로 돌아와요(Firebase Hosting 주소)
+    const sameDomain = location.hostname === firebaseConfig.authDomain;
+    if (e && /popup-blocked|operation-not-supported/.test(e.code || '') && sameDomain) await api.signInWithRedirect(auth, provider);
     else throw e;
   }
 }

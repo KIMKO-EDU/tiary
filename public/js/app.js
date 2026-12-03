@@ -1,6 +1,6 @@
 // 시작점: 로그인 → 머리줄 → 화면 바꾸기(#today, #timetable, #settings)
 import { $, esc, toast, ICON } from './ui.js';
-import { state, watchAuth, signIn } from './store.js';
+import { state, watchAuth, signIn, inAppBrowser, preloadAuth } from './store.js';
 import * as dashboard from './views/dashboard.js';
 import * as timetable from './views/timetable.js';
 import * as settings from './views/settings.js';
@@ -91,18 +91,42 @@ function fitForms() {
 }
 addEventListener('resize', fitForms);
 
+const LOGIN_ERR = {
+  'auth/unauthorized-domain': '이 주소가 Firebase 승인 도메인에 없어요. Firebase 콘솔 → Authentication → 설정 → 승인된 도메인에 지금 주소를 추가해 주세요.',
+  'auth/popup-blocked': '휴대폰이 로그인 창을 막았어요. 주소창 오른쪽 메뉴(⋮) → 설정 → 사이트 설정 → 팝업에서 이 사이트를 허용한 뒤 다시 눌러 주세요.',
+  'auth/popup-closed-by-user': '로그인 창이 닫혔어요. 다시 눌러 주세요. 계속 안 되면 Chrome에서 열어 주세요.',
+  'auth/cancelled-popup-request': '로그인 창이 닫혔어요. 다시 눌러 주세요.',
+  'auth/network-request-failed': '인터넷 연결을 확인해 주세요.',
+  'auth/web-storage-unsupported': '이 브라우저는 로그인 정보를 저장할 수 없어요. Chrome으로 열어 주세요.',
+};
+function openInChrome() {
+  const u = location.href;
+  if (/KAKAOTALK/i.test(navigator.userAgent)) { location.href = 'kakaotalk://web/openExternal?url=' + encodeURIComponent(u); return; }
+  if (/Android/i.test(navigator.userAgent)) { location.href = `intent://${u.replace(/^https?:\/\//, '')}#Intent;scheme=https;package=com.android.chrome;end`; return; }
+  navigator.clipboard?.writeText(u).then(() => alert('주소를 복사했어요. Safari나 Chrome에 붙여 넣어 열어 주세요.')).catch(() => alert(u));
+}
 function loginScreen(err) {
+  const inApp = inAppBrowser();
   document.body.innerHTML = `
     <div class="login"><div class="card">
       <div class="logo" style="font-size:34px">우리반 다이어리</div>
       <p class="note" style="font-size:15px">학교에서 하루 종일 띄워 두는 선생님 다이어리예요.<br>구글 계정으로 로그인하면 어느 기기에서나 이어서 쓸 수 있어요.</p>
+      ${inApp ? `<div class="card" style="border-color:#b45309;background:#fffbeb;padding:12px">
+        <b>${esc(inApp)} 안에서 열려 있어요.</b>
+        <p class="note" style="margin:6px 0">구글은 앱 안의 브라우저에서 로그인을 막아요. Chrome으로 열어 주세요.</p>
+        <button type="button" class="btn main" id="gChrome">Chrome으로 열기</button></div>` : ''}
       <button type="button" class="gbtn" id="gIn">${ICON.google} 구글 계정으로 로그인</button>
       ${err ? `<p class="note" style="color:#b91c1c">${esc(err)}</p>` : ''}
       <p class="note">이름과 이메일만 확인해요. 학생 개인정보는 이 앱 서버에 저장하지 않아요.</p>
     </div></div>`;
+  preloadAuth();
+  if ($('#gChrome')) $('#gChrome').onclick = openInChrome;
   $('#gIn').onclick = async () => {
     try { await signIn(); }
-    catch (e) { loginScreen(e?.code === 'auth/unauthorized-domain' ? '이 주소가 Firebase 승인 도메인에 없어요. README의 "승인된 도메인" 단계를 확인해 주세요.' : '로그인하지 못했어요. 다시 시도해 주세요.'); }
+    catch (e) {
+      console.error(e);
+      loginScreen(LOGIN_ERR[e?.code] || `로그인하지 못했어요 (${e?.code || '알 수 없는 오류'}). 다시 시도해 주세요.`);
+    }
   };
 }
 
