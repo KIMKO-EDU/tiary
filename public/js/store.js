@@ -87,8 +87,11 @@ export async function watchAuth(cb) {
     return;
   }
   const { api, auth } = await fbInit();
+  // 휴대폰 리디렉트 로그인에서 돌아왔을 때 오류가 있으면 로그인 화면에 보여 줘요
+  api.getRedirectResult(auth).catch(e => { console.error(e); state.loginError = e?.code || 'redirect'; if (!state.user) cb(null); });
   api.onAuthStateChanged(auth, async u => {
     if (!u) { state.user = null; cb(null); return; }
+    try { sessionStorage.removeItem('loginRedirect'); } catch (e) {}
     state.user = { uid: u.uid, name: u.displayName || '', email: u.email || '', photo: u.photoURL || '' };
     await loadAll();
     cb(state.user); emit();
@@ -110,12 +113,16 @@ export async function signIn() {
   const { api, auth } = fb || await fbInit();
   const provider = new api.GoogleAuthProvider();
   provider.setCustomParameters({ prompt: 'select_account' });
+  // 리디렉트 로그인은 앱 주소와 authDomain이 같을 때(Firebase Hosting의 firebaseapp.com 주소) 휴대폰에서 가장 잘 돼요.
+  // 휴대폰에서는 팝업이 새 탭으로 열렸다가 결과를 못 돌려주는 일이 많아서, 그 주소라면 처음부터 리디렉트로 해요.
+  const sameDomain = location.hostname === firebaseConfig.authDomain;
+  const mobile = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent);
+  const redirect = async () => { try { sessionStorage.setItem('loginRedirect', '1'); } catch (e) {} await api.signInWithRedirect(auth, provider); };
+  if (sameDomain && mobile) return redirect();
   try { await api.signInWithPopup(auth, provider); }
   catch (e) {
-    // 리디렉트 로그인은 앱 주소와 authDomain이 같을 때만 휴대폰에서 제대로 돌아와요(Firebase Hosting 주소)
-    const sameDomain = location.hostname === firebaseConfig.authDomain;
-    if (e && /popup-blocked|operation-not-supported/.test(e.code || '') && sameDomain) await api.signInWithRedirect(auth, provider);
-    else throw e;
+    if (e && /popup-blocked|popup-closed-by-user|cancelled-popup-request|operation-not-supported/.test(e.code || '') && sameDomain) return redirect();
+    throw e;
   }
 }
 export async function signOutNow() {

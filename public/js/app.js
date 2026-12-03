@@ -1,6 +1,7 @@
 // 시작점: 로그인 → 머리줄 → 화면 바꾸기(#today, #timetable, #settings)
 import { $, esc, toast, ICON } from './ui.js';
 import { state, watchAuth, signIn, inAppBrowser, preloadAuth } from './store.js';
+import { firebaseConfig } from './config.js';
 import * as dashboard from './views/dashboard.js';
 import * as timetable from './views/timetable.js';
 import * as settings from './views/settings.js';
@@ -91,10 +92,16 @@ function fitForms() {
 }
 addEventListener('resize', fitForms);
 
+// web.app 주소로 들어오면 로그인 주소와 같은 firebaseapp.com 주소로 옮겨요(휴대폰 로그인 때문)
+(() => {
+  const ad = firebaseConfig.authDomain || '';
+  if (/\.firebaseapp\.com$/.test(ad) && location.hostname === ad.replace(/\.firebaseapp\.com$/, '.web.app')) location.replace(location.href.replace(location.hostname, ad));
+})();
+
 const LOGIN_ERR = {
   'auth/unauthorized-domain': '이 주소가 Firebase 승인 도메인에 없어요. Firebase 콘솔 → Authentication → 설정 → 승인된 도메인에 지금 주소를 추가해 주세요.',
   'auth/popup-blocked': '휴대폰이 로그인 창을 막았어요. 주소창 오른쪽 메뉴(⋮) → 설정 → 사이트 설정 → 팝업에서 이 사이트를 허용한 뒤 다시 눌러 주세요.',
-  'auth/popup-closed-by-user': '로그인 창이 닫혔어요. 다시 눌러 주세요. 계속 안 되면 Chrome에서 열어 주세요.',
+  'auth/popup-closed-by-user': `로그인 창이 닫혔어요. 다시 눌러 주세요. 휴대폰에서는 https://${firebaseConfig.authDomain || '프로젝트.firebaseapp.com'} 주소로 열면 더 잘 돼요.`,
   'auth/cancelled-popup-request': '로그인 창이 닫혔어요. 다시 눌러 주세요.',
   'auth/network-request-failed': '인터넷 연결을 확인해 주세요.',
   'auth/web-storage-unsupported': '이 브라우저는 로그인 정보를 저장할 수 없어요. Chrome으로 열어 주세요.',
@@ -106,6 +113,9 @@ function openInChrome() {
   navigator.clipboard?.writeText(u).then(() => alert('주소를 복사했어요. Safari나 Chrome에 붙여 넣어 열어 주세요.')).catch(() => alert(u));
 }
 function loginScreen(err) {
+  if (!err && state.loginError) { err = LOGIN_ERR[state.loginError] || `로그인하지 못했어요 (${state.loginError}). 다시 시도해 주세요.`; state.loginError = null; }
+  let waiting = false;
+  try { waiting = !err && sessionStorage.getItem('loginRedirect') === '1'; sessionStorage.removeItem('loginRedirect'); } catch (e) {}
   const inApp = inAppBrowser();
   document.body.innerHTML = `
     <div class="login"><div class="card">
@@ -117,6 +127,7 @@ function loginScreen(err) {
         <button type="button" class="btn main" id="gChrome">Chrome으로 열기</button></div>` : ''}
       <button type="button" class="gbtn" id="gIn">${ICON.google} 구글 계정으로 로그인</button>
       ${err ? `<p class="note" style="color:#b91c1c">${esc(err)}</p>` : ''}
+      ${waiting ? '<p class="note" style="color:#6d28d9">구글에서 돌아왔는데 로그인이 끝나지 않았어요. 한 번 더 눌러 주세요.</p>' : ''}
       <p class="note">이름과 이메일만 확인해요. 학생 개인정보는 이 앱 서버에 저장하지 않아요.</p>
     </div></div>`;
   preloadAuth();
